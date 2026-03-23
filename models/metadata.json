@@ -1,0 +1,81 @@
+{
+  "trained_at": "2026-03-23T12:25:11.162885",
+  "metrics": {
+    "mae": 41014.693197969806,
+    "rmse": 53694.79679552891,
+    "r2": 0.2615240128787878,
+    "mae_std": 3100.6702415337095,
+    "mape": 10.29226930940271,
+    "n_samples": 24,
+    "n_features": 25,
+    "model_scores": {
+      "GradientBoosting": {
+        "mae": 40757.83537993975,
+        "r2": 0.2774465469570995,
+        "weight": 0.3536278802891312
+      },
+      "RandomForest": {
+        "mae": 44934.13146678423,
+        "r2": 0.13916456518688655,
+        "weight": 0.17737640182635556
+      },
+      "Ridge": {
+        "mae": 37352.11274718542,
+        "r2": 0.3679609264923773,
+        "weight": 0.4689957178845133
+      }
+    }
+  },
+  "feature_names": [
+    "mes",
+    "trimestre",
+    "anio",
+    "mes_sin",
+    "mes_cos",
+    "trim_sin",
+    "trim_cos",
+    "festivos_mes",
+    "es_navidad",
+    "es_verano",
+    "es_q1",
+    "ventas_lag1",
+    "ventas_lag2",
+    "ventas_lag3",
+    "ventas_lag6",
+    "ventas_lag12",
+    "media_3m",
+    "media_6m",
+    "media_12m",
+    "std_3m",
+    "std_6m",
+    "pct_cambio_1m",
+    "pct_cambio_3m",
+    "pct_cambio_12m",
+    "tendencia"
+  ],
+  "feature_importance": {
+    "ventas_lag12": 0.20072014900098134,
+    "pct_cambio_3m": 0.06910342417632663,
+    "mes_cos": 0.06860098961746029,
+    "mes": 0.04723205557621195,
+    "ventas_lag6": 0.030678855798194793,
+    "es_navidad": 0.024419103029987593,
+    "ventas_lag1": 0.016540558964603536,
+    "media_12m": 0.01487612087349962,
+    "festivos_mes": 0.010995256065158396,
+    "pct_cambio_1m": 0.01098025534082405,
+    "tendencia": 0.007843655528600352,
+    "trimestre": 0.006179998465442993,
+    "trim_cos": 0.005544034747661834,
+    "media_3m": 0.004766030698384383,
+    "ventas_lag2": 0.0034467187424144573
+  },
+  "n_retrain": 2,
+  "last_date_train": "2025-01-01 00:00:00",
+  "ensemble_weights": {
+    "GradientBoosting": 0.3536278802891312,
+    "RandomForest": 0.17737640182635556,
+    "Ridge": 0.4689957178845133
+  },
+  "backend": "sklearn-ensemble (sin XGBoost)"
+}
