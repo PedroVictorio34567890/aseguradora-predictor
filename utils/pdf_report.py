@@ -94,11 +94,21 @@ def _spacer(h=0.3):
 def _metric_cell(label, value, sub="", ok=None):
     s = _styles()
     color = C_OK if ok == "ok" else C_WARN if ok == "warn" else C_ERR if ok == "err" else C_TEXT
-    val_style = ParagraphStyle("mv", fontName="Helvetica-Bold", fontSize=16,
-                               textColor=color, leading=20, alignment=TA_CENTER)
+    val_style = ParagraphStyle(
+        "mv",
+        fontName="Helvetica-Bold",
+        fontSize=14,
+        textColor=color,
+        leading=17,
+        alignment=TA_CENTER,
+        splitLongWords=False,
+    )
+    # Evita saltos de línea en números grandes (p. ej. "249,737 €").
+    # Si se parte el valor, ReportLab puede trocearlo por signos/decimales.
+    valor_sin_cortes = str(value).replace(" ", "&nbsp;")
     content = [
         Paragraph(label, s["metric_label"]),
-        Paragraph(value, val_style),
+        Paragraph(f"<nobr>{valor_sin_cortes}</nobr>", val_style),
     ]
     if sub:
         content.append(Paragraph(sub, s["metric_sub"]))
@@ -109,8 +119,8 @@ def _metric_cell(label, value, sub="", ok=None):
         ("ROUNDEDCORNERS", [6]),
         ("TOPPADDING",    (0,0), (-1,-1), 10),
         ("BOTTOMPADDING", (0,0), (-1,-1), 10),
-        ("LEFTPADDING",   (0,0), (-1,-1), 8),
-        ("RIGHTPADDING",  (0,0), (-1,-1), 8),
+        ("LEFTPADDING",   (0,0), (-1,-1), 6),
+        ("RIGHTPADDING",  (0,0), (-1,-1), 6),
     ]))
     return t
 
