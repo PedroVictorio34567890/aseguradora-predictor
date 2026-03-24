@@ -493,3 +493,4 @@ elif page == "Análisis de errores":
     display["error_pct"]      = display["error_pct"].map("{:.1f}%".format)
     display.columns = ["Mes","Predicción","Real","Error abs.","Error (%)"]
     st.dataframe(display, use_container_width=True, hide_index=True)
+    
