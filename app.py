@@ -25,6 +25,7 @@ from utils.charts import (
     fig_historico_con_prediccion, fig_error_evolucion,
     fig_feature_importance, fig_prediccion_vs_real, fig_gauge_accuracy,
 )
+from utils.pdf_report import generar_informe_pdf
 
 MESES_ES = {
     "January":"Enero","February":"Febrero","March":"Marzo",
@@ -387,6 +388,37 @@ elif page == "Predicción":
                 sec("Precisión del modelo")
                 st.plotly_chart(fig_gauge_accuracy(meta["metrics"].get("mape", 15)), use_container_width=True)
                 st.caption(f"Basada en {meta['metrics'].get('n_samples','?')} muestras.")
+
+        st.markdown("---")
+        sec("Exportar informe")
+        nombre_empresa = st.text_input(
+            "Nombre de la empresa (opcional)",
+            placeholder="Ej: Grupo Hospitalario del Norte",
+            help="Aparecerá en la cabecera del PDF.",
+        )
+        if st.button("Descargar informe PDF", type="secondary"):
+            with st.spinner("Generando informe..."):
+                try:
+                    pdf_bytes = generar_informe_pdf(
+                        prediccion=pred,
+                        ci=ci,
+                        next_date=next_date,
+                        df_historico=df,
+                        meta=load_metadata(),
+                        pred_df=load_predictions(),
+                        nombre_empresa=nombre_empresa,
+                    )
+                    nombre_archivo = f"informe_{mes_es(next_date).replace(' ','_').lower()}.pdf"
+                    st.download_button(
+                        label="Guardar PDF",
+                        data=pdf_bytes,
+                        file_name=nombre_archivo,
+                        mime="application/pdf",
+                        type="primary",
+                        use_container_width=True,
+                    )
+                except Exception as e:
+                    st.error(f"Error generando el PDF: {e}")
     else:
         st.info("Pulsa el botón para generar la predicción del mes siguiente.")
 
