@@ -224,7 +224,7 @@ elif page == "Cargar datos":
 fecha,ventas
 2022-01,320000
 ```
-**hospitales.csv** (opcional): `fecha, hospital, n_visitas, zona`
+**agentes.csv** (opcional): `fecha, agente, primas_generadas, zona`
 
 **competidores.csv** (opcional): `fecha, precio_competidor, cuota_mercado`
 
@@ -250,8 +250,8 @@ fecha,ventas
             ventas_df = None
 
     with col2:
-        sec("Hospitales — opcional")
-        hosp_file = st.file_uploader("hospitales.csv", type=["csv"], key="hosp_upload")
+        sec("Agentes — opcional")
+        hosp_file = st.file_uploader("agentes.csv", type=["csv"], key="hosp_upload")
         if hosp_file:
             try:
                 hosp_df = pd.read_csv(hosp_file)
@@ -476,7 +476,6 @@ elif page == "Registrar venta real":
                     st.session_state.pred_date  = None
                     m = result["metrics"]
                     st.success(f"Modelo actualizado. MAE: {m['mae']:,.0f} € — MAPE: {m['mape']:.1f}%")
-                    st.balloons()
                 except Exception as e:
                     st.error(f"Error: {e}"); st.exception(e)
 
@@ -525,4 +524,3 @@ elif page == "Análisis de errores":
     display["error_pct"]      = display["error_pct"].map("{:.1f}%".format)
     display.columns = ["Mes","Predicción","Real","Error abs.","Error (%)"]
     st.dataframe(display, use_container_width=True, hide_index=True)
-    
