@@ -106,12 +106,14 @@ def _metric_cell(label, value, sub="", ok=None):
     # Evita saltos de línea en números grandes (p. ej. "249,737 €").
     # Si se parte el valor, ReportLab puede trocearlo por signos/decimales.
     valor_sin_cortes = str(value).replace(" ", "&nbsp;")
+    etiqueta_sin_cortes = str(label).replace(" ", "&nbsp;")
     content = [
-        Paragraph(label, s["metric_label"]),
+        Paragraph(f"<nobr>{etiqueta_sin_cortes}</nobr>", s["metric_label"]),
         Paragraph(f"<nobr>{valor_sin_cortes}</nobr>", val_style),
     ]
     if sub:
-        content.append(Paragraph(sub, s["metric_sub"]))
+        sub_sin_cortes = str(sub).replace(" ", "&nbsp;")
+        content.append(Paragraph(f"<nobr>{sub_sin_cortes}</nobr>", s["metric_sub"]))
     t = Table([content], colWidths=["100%"])
     t.setStyle(TableStyle([
         ("BACKGROUND", (0,0), (-1,-1), C_LIGHT),
@@ -207,18 +209,18 @@ def generar_informe_pdf(
         n_ret = meta.get("n_retrain", 1)
         ok_mape = "ok" if mape <= 10 else "warn" if mape <= 20 else "err"
 
-        metrics_row = [
+        metrics_column = [
             _metric_cell("Precisión", f"{max(0,100-mape):.1f}%", "100% - MAPE", ok=ok_mape),
             _metric_cell("Error medio (MAE)", f"{mae:,.0f} €", "por mes"),
             _metric_cell("R²", f"{r2:.3f}", "varianza explicada"),
             _metric_cell("Reentrenamientos", str(n_ret), "ciclos completados"),
         ]
-        mt = Table([metrics_row], colWidths=[W/4]*4, hAlign="LEFT")
+        mt = Table([[c] for c in metrics_column], colWidths=[W], hAlign="LEFT")
         mt.setStyle(TableStyle([
-            ("LEFTPADDING",  (0,0), (-1,-1), 4),
-            ("RIGHTPADDING", (0,0), (-1,-1), 4),
-            ("TOPPADDING",   (0,0), (-1,-1), 0),
-            ("BOTTOMPADDING",(0,0), (-1,-1), 0),
+            ("LEFTPADDING",   (0,0), (-1,-1), 0),
+            ("RIGHTPADDING",  (0,0), (-1,-1), 0),
+            ("TOPPADDING",    (0,0), (-1,-1), 0),
+            ("BOTTOMPADDING", (0,0), (-1,-1), 8),
         ]))
         story.append(mt)
     story.append(_spacer(0.5))
