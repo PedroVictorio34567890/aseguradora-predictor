@@ -284,13 +284,14 @@ if st.session_state.autenticado and not st.session_state.onboarding_done:
         total = len(PASOS)
 
         # Barra de progreso
+        acc_color = "var(--acc)"
+        bdr_color = "var(--bdr)"
+        bars = "".join([
+            f'<div style="flex:1;height:3px;border-radius:99px;background:{acc_color if i <= step else bdr_color}"></div>'
+            for i in range(total)
+        ])
         st.markdown(
-            f'<div style="display:flex;gap:6px;margin-bottom:1.5rem">' +
-            ''.join([
-                f'<div style="flex:1;height:3px;border-radius:99px;background:{'var(--acc)' if i <= step else 'var(--bdr)'}"</div>'
-                for i in range(total)
-            ]) +
-            '</div>',
+            f'<div style="display:flex;gap:6px;margin-bottom:1.5rem">{bars}</div>',
             unsafe_allow_html=True,
         )
 
