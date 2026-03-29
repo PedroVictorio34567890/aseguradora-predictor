@@ -7,7 +7,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from pathlib import Path
-import sys, time
+import sys, time, json, base64
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -138,9 +138,27 @@ if "pred_date" not in st.session_state:
 if "features" not in st.session_state:
     st.session_state.features = None
 
+# ── Cargar config de empresa ─────────────────────────────────────────────────
+_cfg = load_config()
+if "empresa_nombre" not in st.session_state:
+    st.session_state.empresa_nombre = _cfg.get("empresa_nombre", "")
+if "empresa_logo" not in st.session_state:
+    st.session_state.empresa_logo = _cfg.get("empresa_logo_b64", "")
+if "empresa_mime" not in st.session_state:
+    st.session_state.empresa_mime = _cfg.get("empresa_logo_mime", "image/png")
+
 # ── Sidebar ──────────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.markdown('<div class="sb-logo">Predictor de Ventas</div><div class="sb-ver">v1.0 &middot; local</div>', unsafe_allow_html=True)
+    # Logo si existe
+    if st.session_state.empresa_logo:
+        st.markdown(
+            f'<img src="data:{st.session_state.empresa_mime};base64,{st.session_state.empresa_logo}" ' +
+            'style="max-height:56px;max-width:160px;margin-bottom:8px;display:block">',
+            unsafe_allow_html=True,
+        )
+
+    nombre_app = st.session_state.empresa_nombre or "Predictor de Ventas"
+    st.markdown(f'<div class="sb-logo">{nombre_app}</div><div class="sb-ver">v1.0 &middot; local</div>', unsafe_allow_html=True)
     st.markdown("---")
 
     summary = get_model_summary()
@@ -159,7 +177,7 @@ with st.sidebar:
             )
 
     st.markdown("---")
-    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Registrar venta real","Análisis de errores"], label_visibility="collapsed")
+    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Registrar venta real","Análisis de errores","Ajustes"], label_visibility="collapsed")
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 def mc(label, value, sub="", css=""):
@@ -172,7 +190,8 @@ def sec(title):
 # INICIO
 # ════════════════════════════════════════════════════════════════════════════
 if page == "Inicio":
-    st.title("Predictor de Ventas")
+    nombre_cab = st.session_state.empresa_nombre or "Predictor de Ventas"
+    st.title(nombre_cab)
     st.markdown("Sistema de predicción mensual con reentrenamiento continuo.")
 
     df = st.session_state.historic_df
@@ -391,11 +410,11 @@ elif page == "Predicción":
 
         st.markdown("---")
         sec("Exportar informe")
-        nombre_empresa = st.text_input(
-            "Nombre de la empresa (opcional)",
-            placeholder="Ej: Grupo Hospitalario del Norte",
-            help="Aparecerá en la cabecera del PDF.",
-        )
+        nombre_pdf = st.session_state.empresa_nombre or ""
+        if nombre_pdf:
+            st.caption(f"El informe se generará con el nombre: **{nombre_pdf}**")
+        else:
+            st.caption("Ve a Ajustes para añadir el nombre de tu empresa al informe.")
         if st.button("Descargar informe PDF", type="secondary"):
             with st.spinner("Generando informe..."):
                 try:
@@ -406,7 +425,7 @@ elif page == "Predicción":
                         df_historico=df,
                         meta=load_metadata(),
                         pred_df=load_predictions(),
-                        nombre_empresa=nombre_empresa,
+                        nombre_empresa=nombre_pdf,
                     )
                     nombre_archivo = f"informe_{mes_es(next_date).replace(' ','_').lower()}.pdf"
                     st.download_button(
@@ -524,3 +543,61 @@ elif page == "Análisis de errores":
     display["error_pct"]      = display["error_pct"].map("{:.1f}%".format)
     display.columns = ["Mes","Predicción","Real","Error abs.","Error (%)"]
     st.dataframe(display, use_container_width=True, hide_index=True)
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# AJUSTES
+# ════════════════════════════════════════════════════════════════════════════
+elif page == "Ajustes":
+    st.title("Ajustes")
+    st.markdown("Personaliza la aplicación con el nombre y logo de tu empresa.")
+
+    cfg = load_config()
+    sec("Identidad de la empresa")
+
+    col1, col2 = st.columns([2, 1])
+    with col1:
+        nombre = st.text_input(
+            "Nombre de la empresa",
+            value=cfg.get("empresa_nombre", ""),
+            placeholder="Ej: Aseguradora del Norte",
+        )
+        sector = st.text_input(
+            "Sector o descripción corta",
+            value=cfg.get("empresa_sector", ""),
+            placeholder="Ej: Correduría de seguros",
+        )
+    with col2:
+        logo_file = st.file_uploader("Logo (PNG o JPG)", type=["png","jpg","jpeg"], key="logo_upload")
+        if logo_file:
+            img_bytes = logo_file.read()
+            img_b64   = base64.b64encode(img_bytes).decode()
+            ext       = logo_file.name.split(".")[-1].lower()
+            mime      = "image/png" if ext == "png" else "image/jpeg"
+            st.markdown(
+                f'<img src="data:{mime};base64,{img_b64}" style="max-height:80px;max-width:180px;border-radius:6px;margin-top:8px">',
+                unsafe_allow_html=True,
+            )
+        elif cfg.get("empresa_logo_b64"):
+            mime = cfg.get("empresa_logo_mime", "image/png")
+            st.markdown(
+                f'<img src="data:{mime};base64,{cfg["empresa_logo_b64"]}" style="max-height:80px;max-width:180px;border-radius:6px;margin-top:8px">',
+                unsafe_allow_html=True,
+            )
+            st.caption("Logo actual guardado")
+
+    st.markdown("---")
+    if st.button("Guardar ajustes", type="primary"):
+        cfg["empresa_nombre"] = nombre
+        cfg["empresa_sector"] = sector
+        if logo_file:
+            img_bytes = logo_file.read() if logo_file.tell() == 0 else img_bytes
+            cfg["empresa_logo_b64"]  = img_b64
+            cfg["empresa_logo_mime"] = mime
+        save_config(cfg)
+        st.session_state.empresa_nombre = nombre
+        st.session_state.empresa_logo   = cfg.get("empresa_logo_b64","")
+        st.session_state.empresa_mime   = cfg.get("empresa_logo_mime","image/png")
+        st.success("Ajustes guardados. Recarga la página para ver los cambios en el sidebar.")
+        time.sleep(1)
+        st.rerun()
