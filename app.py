@@ -158,6 +158,11 @@ if "features" not in st.session_state:
     st.session_state.features = None
 if "autenticado" not in st.session_state:
     st.session_state.autenticado = False
+if "onboarding_step" not in st.session_state:
+    st.session_state.onboarding_step = 0
+if "onboarding_done" not in st.session_state:
+    _ob_done = load_config().get("onboarding_done", False)
+    st.session_state.onboarding_done = _ob_done
 
 # ── Cargar config de empresa ─────────────────────────────────────────────────
 _cfg = load_config()
@@ -218,6 +223,123 @@ if not st.session_state.autenticado:
                     st.rerun()
                 else:
                     st.error("Contraseña incorrecta.")
+    st.stop()
+
+# ── Onboarding — primera vez ─────────────────────────────────────────────────
+if st.session_state.autenticado and not st.session_state.onboarding_done:
+    st.session_state.onboarding_step = st.session_state.get("onboarding_step", 0)
+
+    PASOS = [
+        {
+            "titulo": "Bienvenido a tu Predictor de Ventas",
+            "desc": "En 4 pasos tendrás el sistema listo para predecir las ventas del próximo mes. Solo necesitas unos minutos.",
+            "accion": None,
+            "boton": "Empezar",
+        },
+        {
+            "titulo": "Paso 1 — Personaliza la app",
+            "desc": "Ve a Ajustes e introduce el nombre de tu empresa y tu logo. Aparecerán en el sidebar, la cabecera y en los informes PDF que generes.",
+            "accion": "Ajustes",
+            "boton": "Siguiente",
+        },
+        {
+            "titulo": "Paso 2 — Carga tus datos",
+            "desc": "Ve a Cargar datos y sube tu fichero ventas.csv con el histórico mensual. Si tienes datos de agentes o competidores, puedes subirlos también para mejorar la precisión.",
+            "accion": "Cargar datos",
+            "boton": "Siguiente",
+        },
+        {
+            "titulo": "Paso 3 — Entrena el modelo",
+            "desc": "Ve a Entrenar modelo y pulsa el botón. El sistema aprenderá los patrones de tus ventas históricas. Tardará menos de un minuto.",
+            "accion": "Entrenar modelo",
+            "boton": "Siguiente",
+        },
+        {
+            "titulo": "Paso 4 — Consulta la predicción",
+            "desc": "Ve a Predicción y pulsa Generar predicción. Verás el importe estimado para el mes siguiente con su intervalo de confianza. Puedes descargar el informe en PDF.",
+            "accion": "Predicción",
+            "boton": "Finalizar",
+        },
+    ]
+
+    st.markdown("""
+    <style>
+    section[data-testid="stSidebar"] { display: none !important; }
+    </style>
+    """, unsafe_allow_html=True)
+
+    cfg_ob = load_config()
+    if cfg_ob.get("empresa_logo_b64"):
+        mime_ob = cfg_ob.get("empresa_logo_mime","image/png")
+        st.markdown(
+            f'<div style="text-align:center;margin-top:2rem">' +
+            f'<img src="data:{mime_ob};base64,{cfg_ob["empresa_logo_b64"]}" style="max-height:56px;margin-bottom:1.5rem"></div>',
+            unsafe_allow_html=True,
+        )
+
+    col_ob = st.columns([1, 2, 1])[1]
+    with col_ob:
+        step = st.session_state.onboarding_step
+        paso = PASOS[step]
+        total = len(PASOS)
+
+        # Barra de progreso
+        st.markdown(
+            f'<div style="display:flex;gap:6px;margin-bottom:1.5rem">' +
+            ''.join([
+                f'<div style="flex:1;height:3px;border-radius:99px;background:{'var(--acc)' if i <= step else 'var(--bdr)'}"</div>'
+                for i in range(total)
+            ]) +
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+        # Número de paso
+        if step > 0:
+            st.markdown(
+                f'<div style="font-size:.65rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);margin-bottom:.4rem">Paso {step} de {total-1}</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown(f'### {paso["titulo"]}')
+        st.markdown(paso["desc"])
+
+        if paso["accion"]:
+            st.markdown(
+                f'<div style="background:var(--surf);border:1px solid var(--bdr);border-left:3px solid var(--acc);border-radius:6px;padding:.75rem 1rem;margin:1rem 0;font-size:.82rem;color:var(--tx2)">' +
+                f'Ir a: <strong>{paso["accion"]}</strong> en el menú lateral cuando estés listo.' +
+                '</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("")
+        col_b1, col_b2 = st.columns([1,1])
+        with col_b1:
+            if step > 0:
+                if st.button("Anterior", use_container_width=True):
+                    st.session_state.onboarding_step -= 1
+                    st.rerun()
+        with col_b2:
+            if st.button(paso["boton"], type="primary", use_container_width=True):
+                if step < total - 1:
+                    st.session_state.onboarding_step += 1
+                    st.rerun()
+                else:
+                    cfg_done = load_config()
+                    cfg_done["onboarding_done"] = True
+                    save_config(cfg_done)
+                    st.session_state.onboarding_done = True
+                    st.rerun()
+
+        if step == 0:
+            st.markdown("")
+            if st.button("Saltar introducción", use_container_width=False):
+                cfg_skip = load_config()
+                cfg_skip["onboarding_done"] = True
+                save_config(cfg_skip)
+                st.session_state.onboarding_done = True
+                st.rerun()
+
     st.stop()
 
 # ── Sidebar ──────────────────────────────────────────────────────────────────
@@ -693,6 +815,17 @@ elif page == "Ajustes":
             else:
                 _set_pwd_hash(pwd_nueva)
                 st.success("Contraseña actualizada correctamente.")
+
+    st.markdown("---")
+    sec("Guía de inicio")
+    st.markdown("Vuelve a ver la guía de configuración inicial paso a paso.")
+    if st.button("Ver guía de inicio", type="secondary"):
+        cfg_ob2 = load_config()
+        cfg_ob2["onboarding_done"] = False
+        save_config(cfg_ob2)
+        st.session_state.onboarding_done = False
+        st.session_state.onboarding_step = 0
+        st.rerun()
 
     st.markdown("---")
     sec("Cerrar sesión")
