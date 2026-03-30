@@ -26,6 +26,12 @@ from utils.charts import (
     fig_feature_importance, fig_prediccion_vs_real, fig_gauge_accuracy,
 )
 from utils.pdf_report import generar_informe_pdf
+from utils.agent_predictor import (
+    save_agents_historic, load_agents_historic, agents_data_exists,
+    train_agent_models, predict_all_agents,
+    agents_models_exist, get_agents_model_summary, get_agent_list,
+)
+from utils.charts import fig_prediccion_agentes, fig_agentes_variacion
 
 MESES_ES = {
     "January":"Enero","February":"Febrero","March":"Marzo",
@@ -373,7 +379,7 @@ with st.sidebar:
             )
 
     st.markdown("---")
-    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Registrar venta real","Análisis de errores","Ajustes"], label_visibility="collapsed")
+    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Predicción por agente","Registrar venta real","Análisis de errores","Ajustes"], label_visibility="collapsed")
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 def mc(label, value, sub="", css=""):
@@ -739,6 +745,89 @@ elif page == "Análisis de errores":
     display["error_pct"]      = display["error_pct"].map("{:.1f}%".format)
     display.columns = ["Mes","Predicción","Real","Error abs.","Error (%)"]
     st.dataframe(display, use_container_width=True, hide_index=True)
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# PREDICCIÓN POR AGENTE
+# ════════════════════════════════════════════════════════════════════════════
+elif page == "Predicción por agente":
+    st.title("Predicción por agente")
+    st.markdown("Predicción del próximo mes desglosada por cada agente comercial.")
+
+    if not agents_data_exists():
+        st.info("Aún no has subido datos de agentes. Ve a Cargar datos y sube el fichero agentes.csv.")
+        st.stop()
+
+    agents_df = load_agents_historic()
+
+    # ── Entrenar modelos si no existen ───────────────────────────────────────
+    if not agents_models_exist():
+        st.warning("Los modelos por agente aún no están entrenados.")
+        if st.button("Entrenar modelos por agente", type="primary"):
+            with st.spinner("Entrenando un modelo por cada agente..."):
+                resultados = train_agent_models(agents_df)
+                ok  = sum(1 for v in resultados.values() if v["error"] is None)
+                err = sum(1 for v in resultados.values() if v["error"] is not None)
+                st.success(f"Entrenados {ok} modelos correctamente. {err} agentes sin suficientes datos.")
+                st.rerun()
+        st.stop()
+
+    # ── Generar predicciones ─────────────────────────────────────────────────
+    if st.button("Generar predicciones por agente", type="primary"):
+        with st.spinner("Calculando predicción para cada agente..."):
+            pred_agentes = predict_all_agents(agents_df)
+            st.session_state.pred_agentes = pred_agentes
+
+    pred_agentes = st.session_state.get("pred_agentes", pd.DataFrame())
+
+    if not pred_agentes.empty:
+        next_date_ag = pred_agentes["next_date"].iloc[0]
+        st.markdown(f"Predicciones para **{mes_es(next_date_ag)}**")
+
+        # ── Métricas resumen ─────────────────────────────────────────────────
+        total_pred = pred_agentes["prediccion"].sum()
+        top_agente = pred_agentes.iloc[0]["agente"]
+        top_pred   = pred_agentes.iloc[0]["prediccion"]
+        n_subida   = (pred_agentes["variacion_pct"] >= 0).sum()
+        n_bajada   = (pred_agentes["variacion_pct"] < 0).sum()
+
+        c1, c2, c3, c4 = st.columns(4)
+        with c1: mc("Total predicho", f"{total_pred:,.0f} €", "suma de todos los agentes")
+        with c2: mc("Mejor agente", top_agente, f"{top_pred:,.0f} €")
+        with c3: mc("Agentes al alza", str(n_subida), "vs mes anterior")
+        with c4: mc("Agentes a la baja", str(n_bajada), "vs mes anterior")
+
+        # ── Gráficos ─────────────────────────────────────────────────────────
+        tab1, tab2, tab3 = st.tabs(["Predicción por agente", "Variación vs mes anterior", "Tabla detalle"])
+
+        with tab1:
+            st.plotly_chart(fig_prediccion_agentes(pred_agentes), use_container_width=True)
+
+        with tab2:
+            st.plotly_chart(fig_agentes_variacion(pred_agentes), use_container_width=True)
+
+        with tab3:
+            sec("Detalle por agente")
+            display_ag = pred_agentes[["agente","zona","ultimo_real","prediccion","variacion_pct"]].copy()
+            display_ag["ultimo_real"]   = display_ag["ultimo_real"].map("{:,.0f} €".format)
+            display_ag["prediccion"]    = display_ag["prediccion"].map("{:,.0f} €".format)
+            display_ag["variacion_pct"] = display_ag["variacion_pct"].map("{:+.1f}%".format)
+            display_ag.columns = ["Agente","Zona","Mes anterior","Predicción","Variación"]
+            st.dataframe(display_ag, use_container_width=True, hide_index=True)
+
+        # ── Reentrenar modelos ────────────────────────────────────────────────
+        st.markdown("---")
+        sec("Actualizar modelos")
+        st.caption("Reentrena los modelos por agente con los datos más recientes.")
+        if st.button("Reentrenar modelos por agente", type="secondary"):
+            with st.spinner("Reentrenando..."):
+                resultados = train_agent_models(agents_df)
+                ok = sum(1 for v in resultados.values() if v["error"] is None)
+                st.success(f"Modelos actualizados. {ok} agentes entrenados.")
+                st.session_state.pop("pred_agentes", None)
+                st.rerun()
+    else:
+        st.info("Pulsa el botón para generar las predicciones por agente.")
 
 
 # ════════════════════════════════════════════════════════════════════════════
