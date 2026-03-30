@@ -293,3 +293,79 @@ def _empty_fig(message: str) -> go.Figure:
     )
     fig.update_layout(**LAYOUT_BASE, height=260)
     return fig
+
+
+def fig_prediccion_agentes(pred_df: pd.DataFrame) -> go.Figure:
+    """
+    Gráfico de barras horizontal con la predicción de cada agente para el
+    próximo mes, ordenado de mayor a menor. Color según variación respecto
+    al mes anterior.
+    """
+    if pred_df.empty:
+        return _empty_fig("Sin predicciones de agentes disponibles.")
+
+    df = pred_df.sort_values("prediccion", ascending=True).copy()
+
+    colors = [
+        C_SECONDARY if v >= 0 else C_DANGER
+        for v in df["variacion_pct"]
+    ]
+
+    fig = go.Figure(go.Bar(
+        x=df["prediccion"],
+        y=df["agente"],
+        orientation="h",
+        marker_color=colors,
+        opacity=0.85,
+        customdata=df[["ultimo_real","variacion_pct","zona"]].values,
+        hovertemplate=(
+            "<b>%{y}</b><br>"
+            "Predicción: <b>%{x:,.0f} €</b><br>"
+            "Mes anterior: %{customdata[0]:,.0f} €<br>"
+            "Variación: %{customdata[1]:+.1f}%<br>"
+            "Zona: %{customdata[2]}<extra></extra>"
+        ),
+    ))
+
+    fig.update_layout(
+        **LAYOUT_BASE,
+        title="Predicción por agente — próximo mes",
+        xaxis_title="Primas predichas (€)",
+        xaxis_tickformat=",.0f",
+        xaxis_ticksuffix=" €",
+        height=max(320, len(df) * 36 + 80),
+    )
+    return fig
+
+
+def fig_agentes_variacion(pred_df: pd.DataFrame) -> go.Figure:
+    """
+    Gráfico de barras mostrando la variación % respecto al mes anterior,
+    con barras verdes/rojas.
+    """
+    if pred_df.empty:
+        return _empty_fig("Sin datos de variación disponibles.")
+
+    df = pred_df.sort_values("variacion_pct", ascending=True).copy()
+
+    colors = [C_SECONDARY if v >= 0 else C_DANGER for v in df["variacion_pct"]]
+
+    fig = go.Figure(go.Bar(
+        x=df["variacion_pct"],
+        y=df["agente"],
+        orientation="h",
+        marker_color=colors,
+        opacity=0.85,
+        hovertemplate="<b>%{y}</b>: <b>%{x:+.1f}%</b><extra></extra>",
+    ))
+
+    fig.add_vline(x=0, line_color=C_GRAY, line_width=1)
+
+    fig.update_layout(
+        **LAYOUT_BASE,
+        title="Variación vs mes anterior (%)",
+        xaxis_title="Variación (%)",
+        xaxis_ticksuffix="%",
+        height=max(320, len(df) * 36 + 80),
+    )
+    return fig
