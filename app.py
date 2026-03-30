@@ -620,6 +620,10 @@ elif page == "Predicción":
         if st.button("Descargar informe PDF", type="secondary"):
             with st.spinner("Generando informe..."):
                 try:
+                    # Incluir agentes si están disponibles
+                    pred_ag_pdf = st.session_state.get("pred_agentes", pd.DataFrame())
+                    pred_ag_pdf = pred_ag_pdf if not pred_ag_pdf.empty else None
+
                     pdf_bytes = generar_informe_pdf(
                         prediccion=pred,
                         ci=ci,
@@ -628,6 +632,7 @@ elif page == "Predicción":
                         meta=load_metadata(),
                         pred_df=load_predictions(),
                         nombre_empresa=nombre_pdf,
+                        pred_agentes_df=pred_ag_pdf,
                     )
                     nombre_archivo = f"informe_{mes_es(next_date).replace(' ','_').lower()}.pdf"
                     st.download_button(
