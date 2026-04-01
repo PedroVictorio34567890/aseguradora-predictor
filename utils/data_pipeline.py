@@ -73,17 +73,29 @@ def load_and_merge_csvs(
     df["fecha"] = df["fecha"].dt.to_period("M").dt.to_timestamp()
     df = df.groupby("fecha", as_index=False).agg({"ventas": "sum"})
     
-    # Merge con hospitales si existe
+    # Merge con hospitales/agentes si existe
+    # Solo se agregan columnas numéricas (agrupadas por fecha)
     if hospitales_df is not None and not hospitales_df.empty:
         hosp = hospitales_df.copy()
         hosp["fecha"] = pd.to_datetime(hosp["fecha"]).dt.to_period("M").dt.to_timestamp()
-        df = df.merge(hosp, on="fecha", how="left")
-    
+        # Seleccionar solo columnas numéricas + fecha para el merge global
+        num_cols = ["fecha"] + [
+            c for c in hosp.columns
+            if c != "fecha" and hosp[c].dtype in ["int64","float64","int32","float32"]
+        ]
+        hosp_agg = hosp[num_cols].groupby("fecha", as_index=False).sum()
+        df = df.merge(hosp_agg, on="fecha", how="left")
+
     # Merge con competidores si existe
     if competidores_df is not None and not competidores_df.empty:
         comp = competidores_df.copy()
         comp["fecha"] = pd.to_datetime(comp["fecha"]).dt.to_period("M").dt.to_timestamp()
-        df = df.merge(comp, on="fecha", how="left")
+        num_cols_c = ["fecha"] + [
+            c for c in comp.columns
+            if c != "fecha" and comp[c].dtype in ["int64","float64","int32","float32"]
+        ]
+        comp_agg = comp[num_cols_c].groupby("fecha", as_index=False).mean()
+        df = df.merge(comp_agg, on="fecha", how="left")
     
     df = df.sort_values("fecha").reset_index(drop=True)
     return df
@@ -143,10 +155,14 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def get_feature_columns(df: pd.DataFrame) -> list[str]:
     """
-    Devuelve la lista de columnas a usar como features (excluye target y fecha).
+    Devuelve la lista de columnas numéricas a usar como features.
+    Excluye target, fecha y cualquier columna de texto.
     """
     exclude = {"fecha", "ventas"}
-    return [c for c in df.columns if c not in exclude]
+    return [
+        c for c in df.columns
+        if c not in exclude and df[c].dtype in ["int64","float64","int32","float32"]
+    ]
 
 def prepare_train_data(df: pd.DataFrame, min_rows: int = 14):
     """
