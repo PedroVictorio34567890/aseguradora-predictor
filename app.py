@@ -503,6 +503,8 @@ fecha,ventas
                 try:
                     merged = load_and_merge_csvs(ventas_df, hosp_df, comp_df)
                     save_historic(merged)
+                    if hosp_df is not None:
+                        save_agents_historic(hosp_df)
                     st.session_state.historic_df = merged
                     st.success(f"Datos guardados. {len(merged)} meses disponibles.")
                     time.sleep(1); st.rerun()
