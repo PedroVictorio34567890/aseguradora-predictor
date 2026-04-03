@@ -268,3 +268,96 @@ def get_agents_model_summary() -> dict:
         return {}
     models = list(AGENTS_MODELS_DIR.glob("*.pkl"))
     return {"n_modelos": len(models), "agentes": [m.stem.replace("_"," ") for m in models]}
+
+# ── Registrar venta real por agente ───────────────────────────────────────────
+
+AGENTS_PRED_FILE = DATA_DIR / "predicciones_agentes.csv"
+
+def save_agent_prediction(agente: str, fecha, prediccion: float):
+    """Guarda una predicción de agente pendiente de confirmar."""
+    import numpy as np
+    DATA_DIR.mkdir(exist_ok=True)
+    row = {
+        "fecha": pd.Timestamp(fecha),
+        "agente": agente,
+        "prediccion": prediccion,
+        "real": np.nan,
+        "error_absoluto": np.nan,
+        "error_pct": np.nan,
+    }
+    if AGENTS_PRED_FILE.exists():
+        df = pd.read_csv(AGENTS_PRED_FILE, parse_dates=["fecha"])
+        mask = (df["agente"] == agente) & (df["fecha"] == pd.Timestamp(fecha))
+        if not mask.any():
+            df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+            df.to_csv(AGENTS_PRED_FILE, index=False)
+    else:
+        pd.DataFrame([row]).to_csv(AGENTS_PRED_FILE, index=False)
+
+def load_agent_predictions() -> pd.DataFrame | None:
+    """Carga el historial de predicciones por agente."""
+    if not AGENTS_PRED_FILE.exists():
+        return None
+    return pd.read_csv(AGENTS_PRED_FILE, parse_dates=["fecha"])
+
+def append_real_agent_sale(agente: str, fecha, venta_real: float, prediccion: float) -> pd.DataFrame:
+    """
+    Registra la venta real de un agente en su histórico y actualiza
+    el fichero de predicciones. Devuelve el histórico actualizado.
+    """
+    import numpy as np
+    from datetime import datetime
+
+    fecha_ts = pd.Timestamp(fecha).to_period("M").to_timestamp()
+
+    # 1. Actualizar histórico de agentes
+    df = load_agents_historic()
+    if df is not None:
+        mask = (df["agente"] == agente) & (
+            df["fecha"].dt.to_period("M").dt.to_timestamp() == fecha_ts
+        )
+        if mask.any():
+            df.loc[mask, "primas_generadas"] = venta_real
+        else:
+            new_row = {"fecha": fecha_ts, "agente": agente, "primas_generadas": venta_real}
+            df = pd.concat([df, pd.DataFrame([new_row])], ignore_index=True)
+        df = df.sort_values(["agente","fecha"]).reset_index(drop=True)
+        save_agents_historic(df)
+    
+    # 2. Actualizar fichero de predicciones por agente
+    error_abs = abs(venta_real - prediccion)
+    error_pct = error_abs / venta_real * 100 if venta_real != 0 else 0
+
+    pred_row = {
+        "fecha": fecha_ts,
+        "agente": agente,
+        "prediccion": prediccion,
+        "real": venta_real,
+        "error_absoluto": error_abs,
+        "error_pct": error_pct,
+        "registrado_en": datetime.now().isoformat(),
+    }
+
+    if AGENTS_PRED_FILE.exists():
+        pred_df = pd.read_csv(AGENTS_PRED_FILE, parse_dates=["fecha"])
+        mask_p = (pred_df["agente"] == agente) & (pred_df["fecha"] == fecha_ts)
+        if mask_p.any():
+            for k, v in pred_row.items():
+                pred_df.loc[mask_p, k] = v
+        else:
+            pred_df = pd.concat([pred_df, pd.DataFrame([pred_row])], ignore_index=True)
+    else:
+        pred_df = pd.DataFrame([pred_row])
+
+    pred_df.to_csv(AGENTS_PRED_FILE, index=False)
+    return load_agents_historic()
+
+def get_pending_agent_predictions() -> list[dict]:
+    """
+    Devuelve lista de {agente, fecha, prediccion} pendientes de confirmar.
+    """
+    pred_df = load_agent_predictions()
+    if pred_df is None:
+        return []
+    pending = pred_df[pred_df["real"].isna()]
+    return pending[["agente","fecha","prediccion"]].to_dict("records")
