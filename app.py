@@ -503,8 +503,6 @@ fecha,ventas
                 try:
                     merged = load_and_merge_csvs(ventas_df, hosp_df, comp_df)
                     save_historic(merged)
-                    if hosp_df is not None:
-                        save_agents_historic(hosp_df)
                     st.session_state.historic_df = merged
                     st.success(f"Datos guardados. {len(merged)} meses disponibles.")
                     time.sleep(1); st.rerun()
@@ -923,6 +921,61 @@ elif page == "Ajustes":
         st.session_state.onboarding_done = False
         st.session_state.onboarding_step = 0
         st.rerun()
+
+    st.markdown("---")
+    sec("Borrar datos")
+    st.markdown("Elimina todos los datos, el modelo entrenado y el historial de predicciones. La contraseña y la configuración de empresa se mantienen.")
+    with st.expander("Opciones de borrado", expanded=False):
+        col_b1, col_b2 = st.columns(2)
+        with col_b1:
+            st.markdown("**Borrar solo datos y modelo**")
+            st.caption("Elimina histórico, predicciones y modelo entrenado. Mantiene agentes.")
+            if st.button("Borrar datos y modelo", type="secondary", use_container_width=True):
+                import shutil
+                from pathlib import Path
+                borrados = []
+                for f_path in ["data/historico.csv","data/predicciones.csv","models/modelo.pkl","models/scaler.pkl","models/metadata.json"]:
+                    p = Path(f_path)
+                    if p.exists():
+                        p.unlink()
+                        borrados.append(f_path)
+                models_ag = Path("models/agentes")
+                if models_ag.exists():
+                    shutil.rmtree(models_ag)
+                    borrados.append("models/agentes/")
+                st.session_state.historic_df = None
+                st.session_state.trained     = False
+                st.session_state.prediction  = None
+                st.session_state.pred_ci     = None
+                st.session_state.pred_date   = None
+                st.session_state.pop("pred_agentes", None)
+                st.success(f"Borrado correctamente: {len(borrados)} ficheros eliminados.")
+                time.sleep(1); st.rerun()
+
+        with col_b2:
+            st.markdown("**Borrar todo (reset completo)**")
+            st.caption("Elimina absolutamente todo incluidos agentes. La app queda como nueva.")
+            confirmar = st.text_input("Escribe CONFIRMAR para continuar", key="confirm_reset")
+            if st.button("Reset completo", type="secondary", use_container_width=True):
+                if confirmar != "CONFIRMAR":
+                    st.error("Escribe exactamente CONFIRMAR para proceder.")
+                else:
+                    import shutil
+                    from pathlib import Path
+                    for f_path in ["data/historico.csv","data/predicciones.csv","data/agentes_historico.csv","models/modelo.pkl","models/scaler.pkl","models/metadata.json"]:
+                        p = Path(f_path)
+                        if p.exists(): p.unlink()
+                    models_ag = Path("models/agentes")
+                    if models_ag.exists(): shutil.rmtree(models_ag)
+                    # Mantener config (empresa, contraseña, onboarding)
+                    st.session_state.historic_df = None
+                    st.session_state.trained     = False
+                    st.session_state.prediction  = None
+                    st.session_state.pred_ci     = None
+                    st.session_state.pred_date   = None
+                    st.session_state.pop("pred_agentes", None)
+                    st.success("Reset completo realizado. La app está lista para nuevos datos.")
+                    time.sleep(1); st.rerun()
 
     st.markdown("---")
     sec("Cerrar sesión")
