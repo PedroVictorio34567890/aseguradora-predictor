@@ -30,6 +30,8 @@ from utils.agent_predictor import (
     save_agents_historic, load_agents_historic, agents_data_exists,
     train_agent_models, predict_all_agents,
     agents_models_exist, get_agents_model_summary, get_agent_list,
+    append_real_agent_sale, load_agent_predictions,
+    get_pending_agent_predictions, save_agent_prediction,
 )
 from utils.charts import fig_prediccion_agentes, fig_agentes_variacion
 
@@ -379,7 +381,7 @@ with st.sidebar:
             )
 
     st.markdown("---")
-    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Predicción por agente","Registrar venta real","Análisis de errores","Ajustes"], label_visibility="collapsed")
+    page = st.radio("nav", ["Inicio","Cargar datos","Entrenar modelo","Predicción","Predicción por agente","Registrar venta real","Registrar venta por agente","Análisis de errores","Ajustes"], label_visibility="collapsed")
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 def mc(label, value, sub="", css=""):
@@ -704,6 +706,108 @@ elif page == "Registrar venta real":
                     st.success(f"Modelo actualizado. MAE: {m['mae']:,.0f} € — MAPE: {m['mape']:.1f}%")
                 except Exception as e:
                     st.error(f"Error: {e}"); st.exception(e)
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# REGISTRAR VENTA REAL POR AGENTE
+# ════════════════════════════════════════════════════════════════════════════
+elif page == "Registrar venta por agente":
+    st.title("Registrar venta real por agente")
+    st.markdown(
+        "Introduce la venta real de cada agente al cerrar el mes. "
+        "El sistema actualizará su histórico y reentrenará su modelo individual."
+    )
+
+    if not agents_data_exists():
+        st.info("Aún no hay datos de agentes cargados. Ve a Cargar datos primero.")
+        st.stop()
+
+    agents_df   = load_agents_historic()
+    agentes     = sorted(agents_df["agente"].dropna().unique().tolist())
+    pendientes  = get_pending_agent_predictions()
+    pred_ag_df  = load_agent_predictions()
+
+    col1, col2 = st.columns(2)
+    with col1:
+        sec("Datos del agente y mes")
+
+        # Selector de agente
+        agente_sel = st.selectbox("Agente", options=agentes)
+
+        # Si hay predicción pendiente para ese agente, la mostramos
+        pred_pendiente = [p for p in pendientes if p["agente"] == agente_sel]
+        if pred_pendiente:
+            p = pred_pendiente[0]
+            fecha_sel = p["fecha"]
+            pred_val  = float(p["prediccion"])
+            st.info(f"Predicción registrada para {mes_es(fecha_sel)}: **{pred_val:,.0f} €**")
+        else:
+            fecha_sel = st.date_input("Mes (cualquier día del mes)", key="ag_fecha").replace(day=1)
+            pred_val  = st.number_input("Predicción registrada (€)", min_value=0.0, step=500.0, key="ag_pred")
+
+        venta_real = st.number_input(
+            "Primas reales obtenidas (€)", min_value=0.0, step=500.0, key="ag_real",
+            help="Total de primas generadas por este agente en el mes cerrado."
+        )
+
+    with col2:
+        if venta_real > 0 and pred_val > 0:
+            sec("Vista previa del error")
+            error_abs = abs(venta_real - pred_val)
+            error_pct = error_abs / venta_real * 100
+            css   = "ok-c" if error_pct <= 10 else "warn-c" if error_pct <= 20 else "err-c"
+            label = "Excelente" if error_pct <= 10 else "Mejorable" if error_pct <= 20 else "Alto"
+            mc("Agente",          agente_sel)
+            mc("Error absoluto",  f"{error_abs:,.0f} €", css=css)
+            mc("Error relativo",  f"{error_pct:.1f}%", sub=label, css=css)
+
+    st.markdown("---")
+    if st.button("Guardar y reentrenar modelo del agente", type="primary", use_container_width=True):
+        if venta_real <= 0:
+            st.error("Introduce una venta real mayor que 0.")
+        else:
+            with st.spinner(f"Guardando datos de {agente_sel} y reentrenando..."):
+                try:
+                    df_updated = append_real_agent_sale(agente_sel, fecha_sel, venta_real, pred_val)
+                    agents_df_updated = load_agents_historic()
+                    # Reentrenar solo el modelo de este agente
+                    df_ag = agents_df_updated[agents_df_updated["agente"] == agente_sel].copy()
+                    resultados = train_agent_models(df_ag)
+                    res = resultados.get(agente_sel, {})
+                    if res.get("error"):
+                        st.warning(f"Datos guardados pero no se pudo reentrenar: {res['error']}")
+                    else:
+                        mae  = res.get("mae", 0)
+                        mape = res.get("mape", 0)
+                        st.success(f"Modelo de {agente_sel} actualizado. MAE: {mae:,.0f} € — MAPE: {mape:.1f}%")
+                    st.session_state.pop("pred_agentes", None)
+                except Exception as e:
+                    st.error(f"Error: {e}"); st.exception(e)
+
+    # ── Historial de predicciones por agente ─────────────────────────────────
+    if pred_ag_df is not None:
+        confirmed_ag = pred_ag_df.dropna(subset=["real"])
+        if not confirmed_ag.empty:
+            st.markdown("---")
+            sec("Historial de predicciones confirmadas por agente")
+
+            # Filtrar por agente seleccionado
+            df_ag_hist = confirmed_ag[confirmed_ag["agente"] == agente_sel].copy()
+            if not df_ag_hist.empty:
+                df_ag_hist = df_ag_hist.sort_values("fecha", ascending=False)
+                display_h = df_ag_hist[["fecha","prediccion","real","error_absoluto","error_pct"]].copy()
+                display_h["fecha"]          = display_h["fecha"].apply(mes_es)
+                display_h["prediccion"]     = display_h["prediccion"].map("{:,.0f} €".format)
+                display_h["real"]           = display_h["real"].map("{:,.0f} €".format)
+                display_h["error_absoluto"] = display_h["error_absoluto"].map("{:,.0f} €".format)
+                display_h["error_pct"]      = display_h["error_pct"].map("{:.1f}%".format)
+                display_h.columns = ["Mes","Predicción","Real","Error abs.","Error (%)"]
+                st.dataframe(display_h, use_container_width=True, hide_index=True)
+
+                mean_ag = confirmed_ag[confirmed_ag["agente"] == agente_sel]["error_pct"].mean()
+                st.caption(f"Error medio de {agente_sel}: {mean_ag:.1f}%")
+            else:
+                st.caption(f"Aún no hay predicciones confirmadas para {agente_sel}.")
 
 # ════════════════════════════════════════════════════════════════════════════
 # ANÁLISIS DE ERRORES
